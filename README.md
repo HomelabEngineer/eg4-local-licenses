@@ -1,5 +1,7 @@
 # eg4-local-licenses
 
+[![Update lifetime supporters](https://github.com/HomelabEngineer/eg4-local-licenses/actions/workflows/lifetime.yml/badge.svg)](https://github.com/HomelabEngineer/eg4-local-licenses/actions/workflows/lifetime.yml)
+
 This repo publishes the signed list of **lifetime supporters** of EG4 Local Control. A
 GitHub Action updates it every 6 hours.
 
