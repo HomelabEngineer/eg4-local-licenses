@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 from cryptography.hazmat.primitives import serialization
@@ -42,8 +43,12 @@ def gql(token: str, query: str, variables: dict) -> dict:
         "https://api.github.com/graphql", data=json.dumps({"query": query, "variables": variables}).encode(),
         headers={"Authorization": f"Bearer {token}", "User-Agent": "eg4-lifetime-action",
                  "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        d = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        hint = " SPONSORS_TOKEN is wrong or expired; make a new classic token with read:user." if e.code == 401 else ""
+        raise SystemExit(f"GitHub API returned HTTP {e.code}.{hint}")
     if d.get("errors"):
         raise SystemExit("GraphQL error: " + "; ".join(e.get("message", "") for e in d["errors"]))
     return d["data"]
@@ -72,12 +77,27 @@ def main() -> int:
     pem = os.environ.get("LICENSE_PRIVATE_KEY", "")
     if not token or not pem:
         raise SystemExit("SPONSORS_TOKEN and LICENSE_PRIVATE_KEY secrets are required")
-    key = serialization.load_pem_private_key(pem.encode(), password=None)
+    pem = pem.replace("\\n", "\n").strip() + "\n"
+    try:
+        key = serialization.load_pem_private_key(pem.encode(), password=None)
+    except Exception as e:
+        raise SystemExit(f"LICENSE_PRIVATE_KEY is not a valid PEM private key ({e}). Paste the whole "
+                         "private_key.pem including the BEGIN/END lines.")
     old: set[str] = set()
     last_update = 0
     if os.path.exists(FILE):
         doc = json.load(open(FILE))
-        key.public_key().verify(b64d(doc["sig"]), doc["payload"].encode())  # refuse to build on a tampered file
+        try:  # refuse to build on a tampered file
+            key.public_key().verify(b64d(doc["sig"]), doc["payload"].encode())
+        except Exception:
+            prev = json.loads(b64d(doc["payload"]))
+            if not prev.get("hashes"):  # empty starter list signed with another key: safe to replace
+                print("Existing lifetime.json was signed with a different key and is empty; replacing it.")
+                doc = None
+            else:
+                raise SystemExit("lifetime.json is not signed by LICENSE_PRIVATE_KEY. Use the same private_key.pem "
+                                 "whose public key is in the app (licensing.py PUBLIC_KEY).")
+    if os.path.exists(FILE) and doc is not None:
         prev = json.loads(b64d(doc["payload"]))
         old, last_update = set(prev["hashes"]), prev.get("updated", 0)
     logins = one_time_sponsors(token)
