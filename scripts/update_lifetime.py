@@ -58,7 +58,7 @@ def one_time_sponsors(token: str) -> set[str]:
     q = """query($after: String) { viewer { sponsorshipsAsMaintainer(first: 100, after: $after, includePrivate: true) {
              pageInfo { hasNextPage endCursor }
              nodes { isOneTimePayment tier { monthlyPriceInDollars isOneTime }
-                     sponsorEntity { ... on User { login } ... on Organization { login } } } } } }"""
+                     sponsorEntity { ... on User { login } } } } } }"""
     out, after = set(), None
     while True:
         page = gql(token, q, {"after": after})["viewer"]["sponsorshipsAsMaintainer"]
