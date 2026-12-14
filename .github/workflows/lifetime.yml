@@ -1,0 +1,37 @@
+name: Update lifetime supporters
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours (one-time sponsors are only visible via the API for 30 days)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency: lifetime
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography
+      - name: Build signed lifetime.json
+        env:
+          SPONSORS_TOKEN: ${{ secrets.SPONSORS_TOKEN }}
+          LICENSE_PRIVATE_KEY: ${{ secrets.LICENSE_PRIVATE_KEY }}
+          MANUAL_LIFETIME: ${{ secrets.MANUAL_LIFETIME }}
+          LIFETIME_USD: "100"
+        run: python scripts/update_lifetime.py
+      - name: Commit if changed
+        run: |
+          if ! git diff --quiet -- lifetime.json || [ -n "$(git status --porcelain lifetime.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add lifetime.json
+            git commit -m "Update lifetime supporters"
+            git push
+          fi
